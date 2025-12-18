@@ -73,10 +73,33 @@ create_cluster() {
     
     # Wait for Calico to be ready
     log_info "Waiting for Calico pods to be ready..."
-    kubectl wait --for=condition=Ready pods -l k8s-app=calico-node -n kube-system --timeout=300s
-    kubectl wait --for=condition=Ready pods -l k8s-app=calico-kube-controllers -n kube-system --timeout=300s
     
-    log_info "Minikube cluster with Calico CNI is ready!"
+    # Wait for calico pods to appear (they may take a moment to be created)
+    local retries=30
+    while [ $retries -gt 0 ]; do
+        if kubectl get pods -n kube-system -l k8s-app=calico-node 2>/dev/null | grep -q calico; then
+            break
+        fi
+        log_info "Waiting for Calico pods to appear... ($retries retries left)"
+        sleep 5
+        retries=$((retries - 1))
+    done
+    
+    if [ $retries -eq 0 ]; then
+        log_warn "Calico pods not found with expected labels. Checking kube-system pods..."
+        kubectl get pods -n kube-system
+        exit 1
+    else
+        log_info "Calico pods found, waiting for them to become ready..."
+        kubectl wait --for=condition=Ready pods -l k8s-app=calico-node -n kube-system --timeout=300s || true
+        kubectl wait --for=condition=Ready pods -l k8s-app=calico-kube-controllers -n kube-system --timeout=300s || true
+    fi
+    
+    # Ensure core DNS is ready before proceeding
+    log_info "Waiting for CoreDNS to be ready..."
+    kubectl wait --for=condition=Ready pods -l k8s-app=kube-dns -n kube-system --timeout=300s
+    
+    log_info "Minikube cluster is ready!"
 }
 
 # Step 2: Deploy Istio with ambient profile
@@ -111,97 +134,16 @@ create_namespace() {
 deploy_workloads() {
     log_info "Step 4: Deploying workloads..."
     
+    # Get script directory
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    
     # Deploy the web server
     log_info "Deploying web server..."
-    kubectl apply -n "$NAMESPACE" -f - <<EOF
-apiVersion: v1
-kind: Service
-metadata:
-  name: web-server
-  labels:
-    app: web-server
-spec:
-  ports:
-  - port: 80
-    targetPort: 8080
-    name: http
-  selector:
-    app: web-server
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: web-server
-  labels:
-    app: web-server
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: web-server
-  template:
-    metadata:
-      labels:
-        app: web-server
-    spec:
-      containers:
-      - name: web-server
-        image: hashicorp/http-echo:latest
-        args:
-        - "-text=Hello from web-server! Served via Istio Ambient Mesh"
-        - "-listen=:8080"
-        ports:
-        - containerPort: 8080
-        resources:
-          requests:
-            memory: "32Mi"
-            cpu: "50m"
-          limits:
-            memory: "64Mi"
-            cpu: "100m"
-EOF
+    kubectl apply -n "$NAMESPACE" -f "$SCRIPT_DIR/web-server.yaml"
 
     # Deploy the client
     log_info "Deploying client..."
-    kubectl apply -n "$NAMESPACE" -f - <<EOF
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: curl-client
-  labels:
-    app: curl-client
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: curl-client
-  template:
-    metadata:
-      labels:
-        app: curl-client
-    spec:
-      containers:
-      - name: curl-client
-        image: curlimages/curl:latest
-        command:
-        - /bin/sh
-        - -c
-        - |
-          while true; do
-            echo "[\$(date '+%Y-%m-%d %H:%M:%S')] Curling web-server..."
-            response=\$(curl -s -w "\n[Status: %{http_code}]" http://web-server.${NAMESPACE}.svc.cluster.local:80 2>&1)
-            echo "\$response"
-            echo "---"
-            sleep 10
-          done
-        resources:
-          requests:
-            memory: "32Mi"
-            cpu: "50m"
-          limits:
-            memory: "64Mi"
-            cpu: "100m"
-EOF
+    kubectl apply -n "$NAMESPACE" -f "$SCRIPT_DIR/curl-client.yaml"
 
     # Wait for deployments to be ready
     log_info "Waiting for workloads to be ready..."
@@ -250,4 +192,3 @@ main() {
 }
 
 main "$@"
-
