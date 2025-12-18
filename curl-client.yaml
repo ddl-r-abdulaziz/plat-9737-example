@@ -23,10 +23,10 @@ spec:
         - |
           while true; do
             echo "[$(date '+%Y-%m-%d %H:%M:%S')] Curling web-server..."
-            response=$(curl -s -w "\n[Status: %{http_code}]" http://web-server.test-ns.svc.cluster.local:80 2>&1)
+            response=$(curl --connect-timeout 10 -m 10 -s -w "\n[Status: %{http_code}]" http://web-server.test-ns.svc.cluster.local:80 2>&1)
             echo "$response"
             echo "---"
-            sleep 10
+            sleep 2
           done
         resources:
           requests:

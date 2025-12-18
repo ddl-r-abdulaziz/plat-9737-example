@@ -3,6 +3,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: web-server-allow-8080
+  namespace: test-ns
   labels:
     app: web-server
 spec:
