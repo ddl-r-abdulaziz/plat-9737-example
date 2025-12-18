@@ -145,6 +145,10 @@ deploy_workloads() {
     log_info "Deploying client..."
     kubectl apply -n "$NAMESPACE" -f "$SCRIPT_DIR/curl-client.yaml"
 
+    # Apply deny-all network policy
+    log_info "Applying deny-all network policy..."
+    kubectl apply -n "$NAMESPACE" -f "$SCRIPT_DIR/deny-all-network-policy.yaml"
+
     # Wait for deployments to be ready
     log_info "Waiting for workloads to be ready..."
     kubectl wait --for=condition=Available deployment/web-server -n "$NAMESPACE" --timeout=120s
@@ -166,12 +170,18 @@ show_status() {
     echo "=== Services ==="
     kubectl get svc -n "$NAMESPACE"
     echo ""
-    log_info "To view client logs, run:"
-    echo "  kubectl logs -f -l app=curl-client -n $NAMESPACE"
-    echo ""
     log_info "To verify ambient mesh is working, check for ztunnel in the traffic path:"
     echo "  kubectl logs -l app=ztunnel -n istio-system | grep -i \"$NAMESPACE\""
     echo ""
+    log_info "To view client logs, run:"
+    echo "  kubectl logs -f -l app=curl-client -n $NAMESPACE"
+    echo "  (They will be failing)"
+    echo ""
+    log_info "To allow ONLY HBONE:"
+    echo "  kubectl apply -f web-server-allow-15008 -n $NAMESPACE"
+    echo "  (logs will stop failing)"
+    echo ""
+
     log_info "To cleanup, run:"
     echo "  minikube delete -p $CLUSTER_NAME"
 }

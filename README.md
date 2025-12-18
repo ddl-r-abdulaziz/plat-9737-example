@@ -26,13 +26,25 @@ Make sure you have the following tools installed:
 ./setup-ambient-mesh.sh
 ```
 
-## Viewing Logs
+## Demonstration
 
-To watch the client making requests to the web server:
+Open another terminal and watch the client making requests to the web server:
 
 ```bash
 kubectl logs -f -l app=curl-client -n test-ns
 ```
+
+**This shows failing connections** due to the default deny network policy.
+
+Now apply the hbone-only network policy for the web server pod's ingress:
+
+```bash
+kubectl apply -f web-server-allow-15008.yaml -n test-ns
+```
+
+the logs start making a connection
+
+## ZTunnel
 
 To verify traffic is flowing through the ztunnel (ambient proxy):
 
