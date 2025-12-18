@@ -1,0 +1,22 @@
+# this policy adds a default ingress so now the pod cannot receive HBONE traffic, only off-mesh traffic.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-server-allow-8080
+  labels:
+    app: web-server
+spec:
+  podSelector:
+    matchLabels:
+      app: web-server
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: test-ns
+    ports:
+    - protocol: TCP
+      port: 8080
+
